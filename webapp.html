@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Play the Daily Trail Challenge, a small route-finding game with a new trail every day.">
+    <title>Daily Trail Challenge</title>
+    <style>
+        :root { color-scheme: light; --forest: #163e39; --moss: #567b52; --paper: #f2f4e9; --orange: #de744d; --line: #d9e3d5; }
+        * { box-sizing: border-box; }
+        body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 85% 8%, #d8e8d6 0, transparent 30rem), var(--paper); color: var(--forest); font-family: Arial, Helvetica, sans-serif; }
+        a { color: inherit; }
+        .topbar { display: flex; justify-content: space-between; gap: 16px; padding: 20px clamp(20px, 6vw, 80px); }
+        .topbar a { font-weight: 700; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+        main { width: min(860px, calc(100% - 32px)); margin: 22px auto 56px; }
+        .game-card { padding: clamp(22px, 5vw, 44px); border: 1px solid var(--line); border-radius: 22px; background: rgba(255,255,250,.96); box-shadow: 0 22px 70px #163e3918; }
+        .eyebrow { margin: 0 0 8px; color: var(--moss); font-size: .76rem; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; }
+        h1 { margin: 0 0 10px; font-size: clamp(2rem, 6vw, 3.25rem); line-height: 1.05; }
+        .lede { max-width: 650px; margin: 0; color: #536a62; line-height: 1.6; }
+        .game-info { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 18px; margin: 24px 0 14px; font-weight: 700; }
+        .game-info span:last-child { color: var(--moss); }
+        .board { display: grid; grid-template-columns: repeat(25, minmax(0, 1fr)); gap: 2px; width: min(100%, 740px); margin: 0 auto; padding: 6px; border-radius: 14px; background: #e5ecdf; }
+        .cell { display: grid; aspect-ratio: 1; place-items: center; border: 0; border-radius: 3px; background: #fbfcf7; color: var(--forest); font-size: clamp(.55rem, 1.8vw, .95rem); }
+        .cell.wall { background: #55705d; }
+        .cell.start { background: #d9ead4; }
+        .cell.finish { background: #f8ddbd; }
+        .cell.player { outline: 3px solid var(--orange); outline-offset: -3px; }
+        .cell:disabled { opacity: 1; }
+        .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; margin: 13px 0 0; color: #536a62; font-size: .88rem; }
+        .message { min-height: 28px; margin: 20px 0 12px; color: #536a62; text-align: center; line-height: 1.5; }
+        .controls { display: grid; grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(2, 48px); justify-content: center; gap: 6px; margin: 14px auto 4px; }
+        .controls button, .action-button { border: 0; border-radius: 9px; background: var(--forest); color: white; font: inherit; font-size: 1.15rem; font-weight: 700; cursor: pointer; }
+        .controls button:hover, .action-button:hover { background: var(--moss); }
+        .controls button:focus-visible, .action-button:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; }
+        .up { grid-column: 2; grid-row: 1; }
+        .left { grid-column: 1; grid-row: 2; }
+        .down { grid-column: 2; grid-row: 2; }
+        .right { grid-column: 3; grid-row: 2; }
+        .action-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 16px; }
+        .top-action-row { justify-content: flex-start; margin: 8px 0 18px; }
+        .action-button.secondary { background: var(--forest); }
+        .action-button { padding: 11px 18px; background: var(--orange); font-size: 1rem; }
+        .rules { margin: 24px 0 0; padding-top: 18px; border-top: 1px solid var(--line); color: #536a62; font-size: .9rem; line-height: 1.6; }
+        .rules strong { color: var(--forest); }
+        @media (max-width: 520px) { .board { gap: 1px; padding: 3px; } .cell { border-radius: 2px; } }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <a href="index.html">← Professional Home</a>
+        <a href="fromscratch.html">Running page</a>
+    </header>
+    <main>
+        <section class="game-card" aria-labelledby="game-title">
+            <p class="eyebrow">A new trail every day</p>
+            <h1 id="game-title">Daily Trail Challenge</h1>
+            <p class="lede">Navigate a sprawling 25×25 maze with multiple routes, collect nine markers spread across the map, and reach camp. Plan carefully: the daily step limit is the shortest possible route. Use the arrow keys or buttons.</p>
+            <div class="game-info" aria-live="polite">
+                <span id="date-label"></span>
+                <span id="timer-label">Time: 00:00.0</span>
+                <span id="markers-label">Markers: 0 / 9</span>
+                <span id="steps-label">Steps available: --</span>
+            </div>
+            <div class="action-row top-action-row">
+                <button class="action-button" id="reset-button" type="button">Reset route</button>
+                <button class="action-button secondary" id="share-button" type="button">Share trail</button>
+            </div>
+            <div class="board" id="board" role="grid" aria-label="Daily trail game board"></div>
+            <div class="legend" aria-hidden="true"><span>🧭 Trailhead</span><span>🏕️ Camp</span><span>🔸 Marker</span><span>🪨 Rock</span></div>
+            <p class="message" id="message" role="status" aria-live="polite">Choose a direction to begin your hike.</p>
+            <div class="controls" aria-label="Movement controls">
+                <button class="up" type="button" data-move="up" aria-label="Move up">↑</button>
+                <button class="left" type="button" data-move="left" aria-label="Move left">←</button>
+                <button class="down" type="button" data-move="down" aria-label="Move down">↓</button>
+                <button class="right" type="button" data-move="right" aria-label="Move right">→</button>
+            </div>
+            <p class="rules"><strong>How to play:</strong> Collect all nine markers and reach camp within the shortest possible route. The maze has loops, alternate routes, open perimeter lanes, and scattered rocks across its outer two layers. The optimal route is at least 100 steps, and the step limit equals that route. Valid moves are paced to keep the puzzle from being rushed. Bumping into a rock does not use a step. Resetting restores your steps and markers, but the timer keeps running. Everyone gets the same daily maze, and your run is saved in this browser if you refresh.</p>
+        </section>
+    </main>
+    <script>
+        const SIZE = 25;
+        const dailyDate = new Date().toISOString().slice(0, 10);
+        const saveKey = `dailyTrailChallenge-v8-${dailyDate}`;
+        const boardElement = document.getElementById("board");
+        const messageElement = document.getElementById("message");
+        const MOVE_DELAY_MS = 200;
+        const start = { x: 0, y: 0 };
+        const finish = { x: SIZE - 1, y: SIZE - 1 };
+        let lastMoveAt = 0;
+
+        function createDailyMap(date) {
+            const baseSeed = Number(date.replaceAll("-", ""));
+            const markerPoints = [
+                { x: 3, y: 5 }, { x: 21, y: 5 }, { x: 3, y: 19 }, { x: 21, y: 19 },
+                { x: 9, y: 11 }, { x: 15, y: 9 }, { x: 9, y: 17 }, { x: 15, y: 15 }, { x: 11, y: 23 }
+            ];
+            function buildMaze(attempt) {
+                let seed = baseSeed + attempt * 7919;
+                function random(max) {
+                    seed = (seed * 9301 + 49297) % 233280;
+                    return Math.floor((seed / 233280) * max);
+                }
+                const maze = Array.from({ length: SIZE }, () => Array(SIZE).fill(false));
+                const mazeStart = { x: 1, y: 1 };
+                const visited = new Set([`${mazeStart.x},${mazeStart.y}`]);
+                const stack = [{ ...mazeStart }];
+                maze[mazeStart.y][mazeStart.x] = true;
+                while (stack.length) {
+                    const current = stack[stack.length - 1];
+                    const choices = [
+                        { x: current.x + 2, y: current.y }, { x: current.x - 2, y: current.y },
+                        { x: current.x, y: current.y + 2 }, { x: current.x, y: current.y - 2 }
+                    ].filter(cell => cell.x > 0 && cell.x < SIZE - 1 && cell.y > 0 && cell.y < SIZE - 1 && !visited.has(`${cell.x},${cell.y}`));
+                    if (!choices.length) { stack.pop(); continue; }
+                    const next = choices[random(choices.length)];
+                    maze[(current.y + next.y) / 2][(current.x + next.x) / 2] = true;
+                    maze[next.y][next.x] = true;
+                    visited.add(`${next.x},${next.y}`);
+                    stack.push(next);
+                }
+                // Keep the whole perimeter walkable, with several gates into the maze.
+                for (let index = 0; index < SIZE; index += 1) {
+                    maze[0][index] = true;
+                    maze[SIZE - 1][index] = true;
+                    maze[index][0] = true;
+                    maze[index][SIZE - 1] = true;
+                }
+                for (let index = 1; index < SIZE - 1; index += 2) {
+                    maze[1][index] = true;
+                    maze[SIZE - 2][index] = true;
+                    maze[index][1] = true;
+                    maze[index][SIZE - 2] = true;
+                }
+                // Open extra internal walls to create loops and alternate routes.
+                const loopWalls = [];
+                for (let y = 1; y < SIZE - 1; y += 1) {
+                    for (let x = 1; x < SIZE - 1; x += 1) {
+                        const isConnector = (x % 2 === 0 && y % 2 === 1) || (x % 2 === 1 && y % 2 === 0);
+                        if (!maze[y][x] && isConnector) loopWalls.push({ x, y });
+                    }
+                }
+                for (let index = loopWalls.length - 1; index > 0; index -= 1) {
+                    const otherIndex = random(index + 1);
+                    [loopWalls[index], loopWalls[otherIndex]] = [loopWalls[otherIndex], loopWalls[index]];
+                }
+                loopWalls.slice(0, 48).forEach(cell => { maze[cell.y][cell.x] = true; });
+                const protectedCells = new Set([`${start.x},${start.y}`, `${finish.x},${finish.y}`, ...markerPoints.map(cell => `${cell.x},${cell.y}`)]);
+                for (let y = 0; y < SIZE; y += 1) {
+                    for (let x = 0; x < SIZE; x += 1) {
+                        const inOuterLayers = x < 2 || y < 2 || x >= SIZE - 2 || y >= SIZE - 2;
+                        if (inOuterLayers && maze[y][x] && !protectedCells.has(`${x},${y}`) && random(100) < 28) maze[y][x] = false;
+                    }
+                }
+                const rocks = [];
+                for (let y = 0; y < SIZE; y += 1) {
+                    for (let x = 0; x < SIZE; x += 1) if (!maze[y][x]) rocks.push({ x, y });
+                }
+                const moveLimit = shortestMarkerRoute(maze, markerPoints);
+                return { rocks, markers: markerPoints, moveLimit };
+            }
+            let attempt = 0;
+            let map;
+            do { map = buildMaze(attempt); attempt += 1; } while (map.moveLimit < 100);
+            return map;
+        }
+
+        function shortestMarkerRoute(maze, markers) {
+            const allMarkers = (1 << markers.length) - 1;
+            const cellCount = SIZE * SIZE;
+            const stateCount = cellCount * (1 << markers.length);
+            const distances = new Int16Array(stateCount);
+            distances.fill(-1);
+            const queue = new Int32Array(stateCount);
+            const markerBits = Array.from({ length: SIZE }, () => new Uint16Array(SIZE));
+            markers.forEach((cell, index) => { markerBits[cell.y][cell.x] = 1 << index; });
+            const startPosition = start.y * SIZE + start.x;
+            const finishPosition = finish.y * SIZE + finish.x;
+            const firstState = startPosition;
+            let head = 0, tail = 0;
+            queue[tail++] = firstState;
+            distances[firstState] = 0;
+            while (head < tail) {
+                const stateId = queue[head++];
+                const mask = Math.floor(stateId / cellCount);
+                const position = stateId % cellCount;
+                const x = position % SIZE;
+                const y = Math.floor(position / SIZE);
+                const steps = distances[stateId];
+                if (position === finishPosition && mask === allMarkers) return steps;
+                const neighbors = [position + 1, position - 1, position + SIZE, position - SIZE];
+                for (const nextPosition of neighbors) {
+                    const nextX = nextPosition % SIZE;
+                    const nextY = Math.floor(nextPosition / SIZE);
+                    if (nextX < 0 || nextY < 0 || nextX >= SIZE || nextY >= SIZE || Math.abs(nextX - x) + Math.abs(nextY - y) !== 1 || !maze[nextY][nextX]) continue;
+                    const nextMask = mask | markerBits[nextY][nextX];
+                    const nextState = nextMask * cellCount + nextPosition;
+                    if (distances[nextState] !== -1) continue;
+                    distances[nextState] = steps + 1;
+                    queue[tail++] = nextState;
+                }
+            }
+            return 0;
+        }
+
+        function freshState() {
+            return { ...createDailyMap(dailyDate), player: { ...start }, moves: 0, collected: [], complete: false, won: false, startedAt: null, elapsedMs: 0 };
+        }
+
+        let state;
+        try {
+            const saved = localStorage.getItem(saveKey);
+            state = saved ? JSON.parse(saved) : freshState();
+            if (!Array.isArray(state.rocks) || !Array.isArray(state.markers) || !state.player) state = freshState();
+        } catch {
+            state = freshState();
+        }
+
+        function save() {
+            try { localStorage.setItem(saveKey, JSON.stringify(state)); } catch { /* The current run still works without browser storage. */ }
+        }
+
+        function sameCell(a, b) { return a.x === b.x && a.y === b.y; }
+        function isIn(list, cell) { return list.some(item => sameCell(item, cell)); }
+
+        function render() {
+            boardElement.replaceChildren();
+            for (let y = 0; y < SIZE; y += 1) {
+                for (let x = 0; x < SIZE; x += 1) {
+                    const cell = { x, y };
+                    const tile = document.createElement("div");
+                    tile.className = "cell";
+                    tile.setAttribute("role", "gridcell");
+                    let label = "Trail";
+                    if (isIn(state.rocks, cell)) { tile.classList.add("wall"); tile.textContent = "🪨"; label = "Rock"; }
+                    if (sameCell(cell, start)) { tile.classList.add("start"); if (sameCell(state.player, cell)) { tile.textContent = "🧭"; label = "You at the trailhead"; } }
+                    if (sameCell(cell, finish)) { tile.classList.add("finish"); tile.textContent = "🏕️"; label = "Camp"; }
+                    if (isIn(state.markers, cell) && !state.collected.some(key => key === `${x},${y}`)) { tile.textContent = "🔸"; label = "Trail marker"; }
+                    if (sameCell(state.player, cell)) { tile.classList.add("player"); if (!sameCell(cell, start) && !sameCell(cell, finish)) tile.textContent = "🥾"; label = "Your location"; }
+                    tile.setAttribute("aria-label", `${label}, row ${y + 1}, column ${x + 1}`);
+                    boardElement.append(tile);
+                }
+            }
+            document.getElementById("date-label").textContent = `Daily trail · ${dailyDate}`;
+            document.getElementById("markers-label").textContent = `Markers: ${state.collected.length} / ${state.markers.length}`;
+            document.getElementById("steps-label").textContent = `Steps available: ${Math.max(0, state.moveLimit - state.moves)}`;
+            document.querySelectorAll("[data-move]").forEach(button => { button.disabled = state.complete; });
+            document.getElementById("reset-button").hidden = state.won;
+            document.getElementById("share-button").hidden = !state.won;
+            updateTimer();
+        }
+
+        function updateTimer() {
+            const elapsed = state.complete ? state.elapsedMs : (state.startedAt ? Date.now() - state.startedAt : 0);
+            const tenths = Math.floor(elapsed / 100) % 10;
+            const totalSeconds = Math.floor(elapsed / 1000);
+            const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+            const seconds = String(totalSeconds % 60).padStart(2, "0");
+            document.getElementById("timer-label").textContent = `Time: ${minutes}:${seconds}.${tenths}`;
+        }
+
+        function move(direction) {
+            if (state.complete) return;
+            const now = Date.now();
+            if (now - lastMoveAt < MOVE_DELAY_MS) return;
+            const delta = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[direction];
+            if (!delta) return;
+            const next = { x: state.player.x + delta[0], y: state.player.y + delta[1] };
+            if (next.x < 0 || next.y < 0 || next.x >= SIZE || next.y >= SIZE) {
+                messageElement.textContent = "The trail ends at the edge of the map.";
+                return;
+            }
+            if (isIn(state.rocks, next)) {
+                messageElement.textContent = "A rock blocks that way. Try another route.";
+                return;
+            }
+            lastMoveAt = now;
+            if (!state.startedAt) state.startedAt = Date.now();
+            state.player = next;
+            state.moves += 1;
+            const markerKey = `${next.x},${next.y}`;
+            if (isIn(state.markers, next) && !state.collected.includes(markerKey)) {
+                state.collected.push(markerKey);
+                messageElement.textContent = "You found a trail marker! Keep going toward camp.";
+            } else if (sameCell(next, finish) && state.collected.length === state.markers.length) {
+                state.complete = true;
+                state.won = true;
+                state.elapsedMs = Date.now() - state.startedAt;
+                messageElement.textContent = `You made it to camp with all nine markers in ${formatTime(state.elapsedMs)}. Come back tomorrow for a new trail!`;
+            } else if (state.moves >= state.moveLimit) {
+                state.complete = true;
+                state.won = false;
+                state.elapsedMs = Date.now() - state.startedAt;
+                messageElement.textContent = `The shortest route limit was used up with ${state.collected.length} of nine markers. Today's run is over. Come back tomorrow for a new trail!`;
+            } else if (sameCell(next, finish)) {
+                messageElement.textContent = `Camp is locked. Find the remaining ${state.markers.length - state.collected.length} marker(s) first.`;
+            } else {
+                messageElement.textContent = "Keep following the trail to camp.";
+            }
+            save();
+            render();
+        }
+
+        function formatTime(milliseconds) {
+            const totalSeconds = Math.floor(milliseconds / 1000);
+            const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+            const seconds = String(totalSeconds % 60).padStart(2, "0");
+            const tenths = Math.floor(milliseconds / 100) % 10;
+            return `${minutes}:${seconds}.${tenths}`;
+        }
+
+        document.getElementById("reset-button").addEventListener("click", () => {
+            const wasComplete = state.complete;
+            state.player = { ...start };
+            state.moves = 0;
+            state.collected = [];
+            state.complete = false;
+            state.won = false;
+            state.elapsedMs = 0;
+            if (wasComplete) state.startedAt = Date.now();
+            lastMoveAt = Date.now();
+            messageElement.textContent = state.startedAt ? "Route reset. Your timer keeps running." : "Route reset. Choose a direction to begin.";
+            save();
+            render();
+        });
+
+        document.getElementById("share-button").addEventListener("click", async () => {
+            const result = state.won
+                ? `I completed today's Daily Trail Challenge in ${formatTime(state.elapsedMs)} with all nine markers.`
+                : "Can you complete today's Daily Trail Challenge?";
+            const shareData = { title: "Daily Trail Challenge", text: result, url: window.location.href };
+            try {
+                if (navigator.share) {
+                    await navigator.share(shareData);
+                    messageElement.textContent = "Trail shared. Good luck to your friends!";
+                } else if (navigator.clipboard) {
+                    await navigator.clipboard.writeText(`${result} ${window.location.href}`);
+                    messageElement.textContent = "Share text copied to your clipboard.";
+                } else {
+                    messageElement.textContent = "Copy this page URL to share today's trail.";
+                }
+            } catch (error) {
+                if (error.name !== "AbortError") messageElement.textContent = "The trail could not be shared right now.";
+            }
+        });
+
+        document.querySelectorAll("[data-move]").forEach(button => button.addEventListener("click", () => move(button.dataset.move)));
+        document.addEventListener("keydown", event => {
+            const keyMoves = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
+            if (keyMoves[event.key]) { event.preventDefault(); move(keyMoves[event.key]); }
+        });
+        if (state.complete) {
+            messageElement.textContent = state.won
+                ? `Today's trail is complete. Your time was ${formatTime(state.elapsedMs)} with all nine markers. Come back tomorrow for a new trail!`
+                : `Today's trail is complete. You ran out of moves with ${state.collected.length} markers. Come back tomorrow for a new trail!`;
+        }
+        render();
+        setInterval(updateTimer, 100);
+    </script>
+</body>
+</html>
